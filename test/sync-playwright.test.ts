@@ -6,10 +6,10 @@ import { syncPlaywright } from '../scripts/sync-playwright';
 test('从上游生成授权脚本，上游缺失或未配置时即使已有产物也报错', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'reload-sync-'));
   try {
-    await mkdir(path.join(root, 'skills/shared'), { recursive: true });
-    const source = path.join(root, 'skills/shared/chromium-connect.ps1');
+    await mkdir(path.join(root, 'skills/browser-connect/scripts'), { recursive: true });
+    const source = path.join(root, 'skills/browser-connect/scripts/chromium-connect.ps1');
     await writeFile(source, '授权脚本');
-    await writeFile(path.join(root, 'skills/shared/runtime-types.ps1'), '类型缓存');
+    await writeFile(path.join(root, 'skills/browser-connect/scripts/runtime-types.ps1'), '类型缓存');
     await syncPlaywright('skills', root);
     const target = path.join(root, 'scripts/playwright/chromium-connect.ps1');
     expect(await readFile(target, 'utf8')).toBe('授权脚本');

@@ -7,7 +7,7 @@ export async function syncPlaywright(skillsRoot: string | undefined, targetRoot 
   if (!skillsRoot) throw new Error('必须配置 SKILLS_REPO_DIR，指向 skills 上游仓库；禁止使用本地脚本快照构建。');
   const files = ['chromium-connect.ps1', 'runtime-types.ps1'];
   const contents = await Promise.all(files.map(async name => {
-    const source = path.join(path.resolve(targetRoot, skillsRoot), 'shared', name);
+    const source = path.join(path.resolve(targetRoot, skillsRoot), 'browser-connect', 'scripts', name);
     return readFile(source, 'utf8').catch(error => {
       throw new Error(`无法读取 skills 上游脚本：${source}`, { cause: error });
     });
