@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright-core';
+import type { CDPSession } from './browser-cdp.js';
 import { captureExtensionPages, prepareForegroundExtensionTab, restoreExtensionPages, type ExtensionPages } from './extension-pages.js';
 import { captureExtensionSnapshot, withExtensionPage } from './extension-snapshot.js';
 import { captureSidePanels, restoreSidePanels } from './extension-side-panels.js';

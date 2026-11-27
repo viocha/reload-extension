@@ -1,12 +1,50 @@
 import { expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { syncPlaywright } from '../scripts/sync-playwright';
 
-test.skipIf(process.platform !== 'win32')('浏览器 worker 复用 CDP，清理隐藏管理页，结束时断开连接', async () => {
+test.skipIf(process.platform !== 'win32')('浏览器 worker 复用原生 CDP，清理隐藏管理页，结束时仅断开连接', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'reload-worker-'));
+  const calls: string[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    fetch(request, server) {
+      if (new URL(request.url).pathname === '/devtools/browser/test' && server.upgrade(request)) return;
+      return new Response('Not found', { status: 404 });
+    },
+    websocket: {
+      open() { calls.push('connect'); },
+      message(ws, data) {
+        const { id, method, params } = JSON.parse(String(data));
+        calls.push(method);
+        let result: object = {};
+        if (method === 'Extensions.getExtensions') result = { extensions: [{ id: 'id', path: 'D:/扩展' }] };
+        if (method === 'Target.getTargets') result = { targetInfos: [] };
+        if (method === 'Target.createTarget') result = { targetId: 'manager' };
+        if (method === 'Target.attachToTarget') result = { sessionId: 'session' };
+        if (method === 'Target.sendMessageToTarget') {
+          const command = JSON.parse(params.message);
+          let value: object = {};
+          const emit = (message: object) => ws.send(JSON.stringify({
+            method: 'Target.receivedMessageFromTarget',
+            params: { sessionId: 'session', message: JSON.stringify(message) },
+          }));
+          if (command.method === 'Page.navigate') {
+            value = { loaderId: 'loader' };
+            emit({ method: 'Page.lifecycleEvent', params: { name: 'load', loaderId: 'loader' } });
+          }
+          if (command.method === 'Runtime.evaluate') value = { result: { value:
+            command.params.expression.includes('async function reloadManagedExtension(') ? true : { views: [] }
+          } };
+          emit({ id: command.id, result: value });
+        }
+        ws.send(JSON.stringify({ id, result }));
+      },
+      close() { calls.push('disconnect'); },
+    },
+  });
   try {
     await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
     const scripts = path.join(root, 'scripts/playwright');
@@ -23,54 +61,19 @@ function Stop-ChromiumBrowserWindowFlashing {}
 function Restore-ChromiumMinimizedWindows {}
 function Stop-ChromiumProcessTree { param($Process); $Process.Kill($true) }
 `);
-    const pkg = path.join(root, 'node_modules/playwright-core');
-    await mkdir(pkg, { recursive: true });
-    await writeFile(path.join(pkg, 'package.json'), JSON.stringify({ type: 'module', exports: './index.js' }));
-    await writeFile(path.join(pkg, 'index.js'), `
-import { appendFileSync } from 'node:fs';
-import { EventEmitter } from 'node:events';
-const record = value => appendFileSync(${JSON.stringify(path.join(root, 'calls'))}, value + '\\n');
-export const chromium = { connectOverCDP: async (channel, options) => {
-  record('connect:' + channel + ':' + options.timeout + ':' + options.noDefaults);
-  return new Proxy({
-    newBrowserCDPSession: async () => { const cdp = Object.assign(new EventEmitter(), { send: async (method, params) => {
-      record(method);
-      if (method === 'Extensions.getExtensions') return { extensions: [{ id: 'id', path: 'D:/扩展' }] };
-      if (method === 'Target.getTargets') return { targetInfos: [] };
-      if (method === 'Target.createTarget') return { targetId: 'manager' };
-      if (method === 'Target.attachToTarget') return { sessionId: 'session' };
-      if (method === 'Target.sendMessageToTarget') {
-        const command = JSON.parse(params.message);
-        let result = {};
-        if (command.method === 'Page.navigate') {
-          result = { loaderId: 'loader' };
-          cdp.emit('Target.receivedMessageFromTarget', { sessionId: 'session', message: JSON.stringify({
-            method: 'Page.lifecycleEvent', params: { name: 'load', loaderId: 'loader' },
-          }) });
-        }
-        if (command.method === 'Runtime.evaluate') result = { result: { value:
-          command.params.expression.includes('async function reloadManagedExtension(') ? true : { views: [] }
-        } };
-        cdp.emit('Target.receivedMessageFromTarget', { sessionId: 'session', message: JSON.stringify({ id: command.id, result }) });
-      }
-      return {};
-    }, detach: async () => record('detach') }); return cdp; },
-    close: async () => record('disconnect'),
-  }, { get(target, key) {
-    if (key === 'then') return undefined;
-    if (!(key in target)) throw new Error('禁止访问页面 API：' + String(key));
-    return target[key];
-  } });
-} };
-`);
-    const built = await Bun.build({ entrypoints: [path.resolve('src/browser-worker.ts')], target: 'node', outdir: path.join(root, 'dist'), external: ['playwright-core'] });
+    const profile = path.join(root, 'Microsoft/Edge/User Data');
+    await mkdir(profile, { recursive: true });
+    await writeFile(path.join(profile, 'DevToolsActivePort'), `${server.port}\n/devtools/browser/test\n`);
+    await mkdir(path.join(root, 'node_modules'));
+    await symlink(path.resolve('node_modules/ws'), path.join(root, 'node_modules/ws'), 'junction');
+    const built = await Bun.build({ entrypoints: [path.resolve('src/browser-worker.ts')], target: 'node', outdir: path.join(root, 'dist'), external: ['ws'] });
     expect(built.success).toBe(true);
-    // 发布产物由 Node 执行，验证同一运行时与 PowerShell 的双向通信和退出事件。
+    // 发布产物由 Node 执行，验证真实 WebSocket 帧、PowerShell 双向通信及退出事件。
     const child = spawn('node.exe', ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import { spawn } from 'node:child_process';
       import { createCommandSession } from ${JSON.stringify(new URL('../src/lib/browser-session.ts', import.meta.url).href)};
-      const session = createCommandSession(spawn('pwsh.exe', ${JSON.stringify(['-NoLogo', '-NoProfile', '-File', path.join(scripts, 'browser-session.ps1'), '-Browser', 'msedge'])}, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }));
+      const session = createCommandSession(spawn('pwsh.exe', ${JSON.stringify(['-NoLogo', '-NoProfile', '-File', path.join(scripts, 'browser-session.ps1'), '-Browser', 'msedge'])}, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, LOCALAPPDATA: ${JSON.stringify(root)} } }));
       try {
         assert.equal(JSON.parse((await session.run(['list_extensions'])).stdout).extensions.length, 1);
         assert.equal(JSON.parse((await session.run(['reload_extension', 'id'])).stdout).reloaded, true);
@@ -83,13 +86,16 @@ export const chromium = { connectOverCDP: async (channel, options) => {
       child.once('error', reject);
       child.once('exit', code => code === 0 ? resolve() : reject(new Error(errors || `测试进程退出码 ${code}`)));
     });
-    expect((await readFile(path.join(root, 'calls'), 'utf8')).trim().split('\n')).toEqual([
-      'connect:msedge:10000:true', 'Extensions.getExtensions', 'detach',
+    expect(calls).toEqual([
+      'connect', 'Extensions.getExtensions',
       'Extensions.getExtensions', 'Target.createTarget', 'Target.attachToTarget',
       'Target.sendMessageToTarget', 'Target.sendMessageToTarget', 'Target.sendMessageToTarget', 'Target.sendMessageToTarget',
       'Target.getTargets', 'Target.sendMessageToTarget',
-      'Target.closeTarget', 'detach',
-      'Extensions.getExtensions', 'detach', 'disconnect',
+      'Target.closeTarget',
+      'Extensions.getExtensions', 'disconnect',
     ]);
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
+  } finally {
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);

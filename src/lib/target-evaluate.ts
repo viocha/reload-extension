@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright-core';
+import type { CDPSession } from './browser-cdp.js';
 
 /** 浏览器级 CDP 通过子 session 执行，不创建可见的调试页面。 */
 export async function evaluateTarget<T>(cdp: CDPSession, targetId: string, expression: string, userGesture = false, expectedOrigin?: string): Promise<T> {

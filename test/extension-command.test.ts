@@ -50,17 +50,16 @@ async function execute(args: string[], reload: () => Promise<object> = async () 
       }
       return {};
     },
-    detach: async () => { calls.push('detach'); },
   });
   let result: any;
-  try { result = await executeExtensionCommand({ newBrowserCDPSession: async () => cdp } as any, args); }
+  try { result = await executeExtensionCommand(cdp as any, args); }
   catch (error) { result = { error: (error as Error).message }; }
   return { result, calls, cdp };
 }
-test('查询返回扩展并释放 CDP session', async () => {
+test('查询仅发送浏览器级命令', async () => {
   const { result, calls } = await execute(['list_extensions']);
   expect(result.extensions).toEqual([extension]);
-  expect(calls).toEqual([['Extensions.getExtensions', undefined], 'detach']);
+  expect(calls).toEqual([['Extensions.getExtensions', undefined]]);
 });
 
 test('只有新标签页且 target 仅报告原生入口时，通过隐藏文档恢复真正的新标签页', async () => {
@@ -131,7 +130,7 @@ test('常规扩展页在重载后优先补回当前页，后台存活页复用',
   expect(calls.filter(Array.isArray).filter(call => call[0] === 'Target.createTarget' && !call[1].hidden)).toEqual([]);
 });
 
-test('重载通过隐藏管理页保留安装方式，等待完成并清理页面与连接', async () => {
+test('重载通过隐藏管理页保留安装方式，等待完成并清理页面和事件监听', async () => {
   const { result, calls, cdp } = await execute(['reload_extension', extension.id]);
   expect(result).toEqual({ reloaded: true });
   expect(calls[1]).toEqual(['Target.createTarget', { url: 'about:blank', hidden: true }]);
@@ -142,11 +141,11 @@ test('重载通过隐藏管理页保留安装方式，等待完成并清理页�
   ]);
   expect(commands.at(-1).params.expression).toContain(`)(chrome.developerPrivate, "${extension.id}", false)`);
   expect(commands.at(-1).params.awaitPromise).toBe(true);
-  expect(calls.slice(-2)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }], 'detach']);
+  expect(calls.slice(-1)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }]]);
   expect(cdp.listenerCount('Target.receivedMessageFromTarget')).toBe(0);
 });
 
-test('禁用扩展重载通过安装事件完成，关闭隐藏管理页并断开连接', async () => {
+test('禁用扩展重载通过安装事件完成，关闭隐藏管理页', async () => {
   const listeners = new Set<(event: any) => void>();
   const { result, calls, cdp } = await execute(['reload_extension', extension.id], undefined, undefined, {
     state: 'DISABLED',
@@ -163,16 +162,16 @@ test('禁用扩展重载通过安装事件完成，关闭隐藏管理页并断�
   });
   expect(result).toEqual({ reloaded: true });
   expect(listeners.size).toBe(0);
-  expect(calls.slice(-2)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }], 'detach']);
+  expect(calls.slice(-1)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }]]);
   expect(cdp.listenerCount('Target.receivedMessageFromTarget')).toBe(0);
 });
-test('重载失败或 API 返回错误时释放隐藏页面和连接', async () => {
+test('重载失败或 API 返回错误时释放隐藏页面和事件监听', async () => {
   expect((await execute(['reload_extension', extension.id], async () => { throw new Error('权限错误'); })).result).toEqual({ error: '权限错误' });
   const { result, calls, cdp } = await execute(['reload_extension', extension.id], async () => ({
     exceptionDetails: { text: 'Uncaught', exception: { description: 'Error: manifest 无效' } },
   }));
   expect(result.error).toContain('manifest 无效');
-  expect(calls.slice(-2)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }], 'detach']);
+  expect(calls.slice(-1)).toEqual([['Target.closeTarget', { targetId: 'hidden-target' }]]);
   expect(cdp.listenerCount('Target.receivedMessageFromTarget')).toBe(0);
 });
 test('管理 API 未确认成功时不会误报重载完成', async () => {
@@ -183,5 +182,5 @@ test('不存在的 ID 保留缓存失效识别信息，参数按数据处理', a
   const id = '"; throw new Error("注入"); //';
   const { result, calls } = await execute(['reload_extension', id]);
   expect(result.error).toBe(`Extension with ID ${id} not found.`);
-  expect(calls).toEqual([['Extensions.getExtensions', undefined], 'detach']);
+  expect(calls).toEqual([['Extensions.getExtensions', undefined]]);
 });

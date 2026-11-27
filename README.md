@@ -1,6 +1,6 @@
 # reload-extension
 
-在 Windows 上通过 Playwright 浏览器级 CDP 连接当前正在运行的 Chrome 或 Edge，并按名称重新加载 unpacked 浏览器扩展。
+在 Windows 上通过原生 WebSocket 浏览器级 CDP 连接当前正在运行的 Chrome 或 Edge，并按名称重新加载 unpacked 浏览器扩展。
 
 项目使用 TypeScript 开发，Bun 负责依赖管理、测试和构建，CLI 参数解析由 `commander` 提供。
 
@@ -10,7 +10,7 @@
 bun install -g reload-extension
 ```
 
-包直接依赖 `playwright-core`，无需安装浏览器自动化 CLI。
+包使用 `ws` 直接连接浏览器级 CDP WebSocket，无需安装浏览器自动化 CLI，不自动附加普通页面或 Service Worker。
 
 运行时需要 Node.js，浏览器连接 worker 由 Node.js 执行。Bun 用于开发、测试和构建。
 

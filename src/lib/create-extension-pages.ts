@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright-core';
+import type { CDPSession } from './browser-cdp.js';
 import type { ExtensionPages, ExtensionTab } from './extension-pages.js';
 import { evaluateTarget } from './target-evaluate.js';
 

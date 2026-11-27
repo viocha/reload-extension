@@ -1,8 +1,8 @@
-import { chromium } from 'playwright-core';
+import { BrowserCDP } from './lib/browser-cdp.js';
 import { createInterface } from 'node:readline';
 import { executeExtensionCommand } from './lib/extension-command.js';
 
-let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined;
+let browser: BrowserCDP | undefined;
 const lines = createInterface({ input: process.stdin });
 try {
   for await (const line of lines) {
@@ -16,7 +16,7 @@ try {
         browser = undefined;
         result = { stdout: '', stderr: '' };
       } else {
-        browser ??= await chromium.connectOverCDP(process.argv[2]!, { timeout: 10000, noDefaults: true });
+        browser ??= await BrowserCDP.connect(process.argv[2]!);
         const payload = await executeExtensionCommand(browser, args);
         result = { stdout: JSON.stringify(payload), stderr: '' };
       }

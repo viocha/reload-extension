@@ -67,7 +67,7 @@ const program = new Command()
       browser: options.browser,
       cache: options.cache,
     });
-    const browser = options.browser === 'msedge' ? 'edge' : options.browser;
+    const browser = options.browser === 'chrome' ? 'Chrome' : 'Edge';
     console.log(`Reloaded "${extension.name}" (${extension.id}) in ${browser}.`);
   });
 
