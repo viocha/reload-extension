@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import { Command, InvalidArgumentError } from 'commander';
 import { clearExtensionCache, listExtensions, reloadExtension } from './index.js';
 import type { BrowserName } from './types.js';
@@ -30,11 +31,11 @@ const program = new Command()
     'after',
     `
 示例:
-  $ reload-extension "Web Toolkit"
-  $ reload-extension "Web Toolkit" --browser chrome
-  $ reload-extension --id ncekidoiekbflbbpoldpfldjnbccfmmm
+  $ reload-extension "Example Extension"
+  $ reload-extension "Example Extension" --browser chrome
+  $ reload-extension --id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   $ reload-extension --list
-  $ reload-extension "Web Toolkit" --no-cache
+  $ reload-extension "Example Extension" --no-cache
   $ reload-extension --clear-cache
 `,
   )
@@ -61,6 +62,7 @@ const program = new Command()
       throw new InvalidArgumentError('需要提供扩展名称，或使用 --id <extension-id>');
     }
 
+    const startedAt = performance.now();
     const extension = await reloadExtension({
       name,
       id: options.id,
@@ -68,7 +70,9 @@ const program = new Command()
       cache: options.cache,
     });
     const browser = options.browser === 'chrome' ? 'Chrome' : 'Edge';
-    console.log(`Reloaded "${extension.name}" (${extension.id}) in ${browser}.`);
+    const elapsedMs = performance.now() - startedAt;
+    const duration = elapsedMs < 1000 ? `${Math.round(elapsedMs)}ms` : `${(elapsedMs / 1000).toFixed(2)}s`;
+    console.log(`Reloaded "${extension.name}" (${extension.id}) in ${browser} (${duration}).`);
   });
 
 await program.parseAsync(process.argv).catch(error => {

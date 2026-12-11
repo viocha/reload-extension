@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import { executeExtensionCommand } from '../src/lib/extension-command';
 
-const extension = { id: 'dfbdlidakbmfedfidhpbnelkkjoombhj', name: 'Bookmark Pro', path: 'D:\\扩展\\Bookmark Pro' };
+const extension = { id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', name: 'Sample Extension', path: 'D:\\扩展\\Sample Extension' };
 async function execute(args: string[], reload: () => Promise<object> = async () => ({ result: { value: true } }), newtab?: { api: any; viewUrl?: string }, manager?: { state: string; api: any }) {
   const calls: unknown[] = [];
   const cdp = Object.assign(new EventEmitter(), {

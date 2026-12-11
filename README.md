@@ -19,7 +19,7 @@ bun install -g reload-extension
 默认操作 Edge：
 
 ```powershell
-reload-extension "Web Toolkit"
+reload-extension "Example Extension"
 ```
 
 按名称重载成功后，名称与 ID 的映射保存到 `%LOCALAPPDATA%\reload-extension\cache`，有效期为 30 天。缓存按浏览器隔离，后续调用直接使用缓存 ID，跳过扩展列表查询。缓存 ID 不存在时自动重新按名称查找并更新映射；连接或权限错误直接报告。删除缓存目录可清除全部映射。
@@ -27,7 +27,7 @@ reload-extension "Web Toolkit"
 跳过缓存读取，重新按名称查找并在重载成功后更新缓存：
 
 ```powershell
-reload-extension "Web Toolkit" --no-cache
+reload-extension "Example Extension" --no-cache
 ```
 
 清空 Chrome 和 Edge 的全部名称映射缓存并退出，不连接浏览器：
@@ -41,7 +41,7 @@ reload-extension --clear-cache
 指定 Chrome：
 
 ```powershell
-reload-extension "Web Toolkit" --browser chrome
+reload-extension "Example Extension" --browser chrome
 ```
 
 列出扩展：
@@ -54,7 +54,7 @@ reload-extension --list --browser chrome
 已知 ID 时可以跳过名称查找：
 
 ```powershell
-reload-extension --id ncekidoiekbflbbpoldpfldjnbccfmmm
+reload-extension --id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
 连接浏览器时可能触发 Remote Debugging 授权，授权脚本会处理提示。查询和重载共用 CDP 连接，每条命令最多等待 10 秒；操作完成或失败后断开连接。重载通过隐藏的扩展管理页调用浏览器正式重载接口，完成后关闭隐藏页，不切换当前标签页，不读取用户页面内容。
@@ -63,7 +63,7 @@ reload-extension --id ncekidoiekbflbbpoldpfldjnbccfmmm
 
 ### 恢复扩展界面
 
-重载默认恢复目标扩展已打开的标签页和正在显示的侧边栏，无需增加参数。例如，Web Toolkit 的 `chrome-extension://ncekidoiekbflbbpoldpfldjnbccfmmm/options.html` 设置页会在重载后重新打开。
+重载默认恢复目标扩展已打开的标签页和正在显示的侧边栏，无需增加参数。例如，Example Extension 的 `chrome-extension://<extension-id>/options.html` 设置页会在重载后重新打开。
 
 - 标签页保留完整 URL（含查询参数和锚点）、窗口归属、顺序、固定、静音及激活状态；原窗口关闭时恢复到替代窗口。
 - 同一 URL 的多个标签页分别恢复；浏览器或扩展自行重开的页面按数量复用。
@@ -80,7 +80,7 @@ reload-extension --id ncekidoiekbflbbpoldpfldjnbccfmmm
 import { listExtensions, reloadExtension } from 'reload-extension';
 
 const extensions = await listExtensions({ browser: 'edge' });
-await reloadExtension({ name: 'Web Toolkit', browser: 'edge' });
+await reloadExtension({ name: 'Example Extension', browser: 'edge' });
 ```
 
 `browser` 支持 `edge`、`msedge` 和 `chrome`，默认 `edge`。
@@ -98,7 +98,7 @@ bun install
 直接运行 TypeScript CLI：
 
 ```powershell
-bun run dev -- "Web Toolkit"
+bun run dev -- "Example Extension"
 ```
 
 构建 npm 产物：
