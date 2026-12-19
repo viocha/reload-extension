@@ -2,7 +2,7 @@ import type { CDPSession } from './browser-cdp.js';
 import { reloadFromExtensionManager } from './extension-manager.js';
 
 /** 查询使用浏览器级 CDP，重载使用隐藏的扩展管理页。 */
-export async function executeExtensionCommand(cdp: CDPSession, args: string[]): Promise<object> {
+export async function executeExtensionCommand(cdp: CDPSession, args: string[]) {
   if (args[0] !== 'list_extensions' && args[0] !== 'reload_extension') throw new Error('不支持的扩展命令');
   const { extensions } = await cdp.send('Extensions.getExtensions');
   if (args[0] === 'list_extensions') return { extensions };

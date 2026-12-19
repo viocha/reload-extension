@@ -63,7 +63,7 @@ export async function reloadExtension(
 
 async function readExtensions(run: RunBrowser): Promise<BrowserExtension[]> {
   const result = await run(['list_extensions']);
-  return parseExtensions(result.stdout);
+  return parseExtensions(result.extensions);
 }
 
 function normalizeBrowser(browser: BrowserName = 'edge'): 'edge' | 'chrome' {

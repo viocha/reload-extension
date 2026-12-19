@@ -1,10 +1,9 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 
 const runBrowser = mock(async (_browser: string, _args: string[], _options?: { connected?: boolean }) => ({
-  stdout: JSON.stringify({ extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }] }),
-  stderr: '',
+  extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }],
 }));
-const withBrowserSession = mock(async (browser: string, operation: (run: (args: string[]) => Promise<{ stdout: string; stderr: string }>) => Promise<unknown>) => {
+const withBrowserSession = mock(async (browser: string, operation: (run: (args: string[]) => Promise<object>) => Promise<unknown>) => {
   try { return await operation((args) => runBrowser(browser, args)); }
   finally { await runBrowser(browser, ['stop']); }
 });
@@ -23,8 +22,7 @@ beforeEach(() => {
   cache.clear();
   runBrowser.mockReset();
   runBrowser.mockImplementation(async () => ({
-    stdout: JSON.stringify({ extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }] }),
-    stderr: '',
+    extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }],
   }));
 });
 
@@ -136,8 +134,7 @@ test('查询失败时跳过重载并关闭 session', async () => {
 
 test('复用连接重载失败时关闭 session 并报告错误', async () => {
   runBrowser.mockResolvedValueOnce({
-    stdout: JSON.stringify({ extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }] }),
-    stderr: '',
+    extensions: [{ id: 'mkfepgaeakcbnbbpdkmifpaebajnkioj', name: 'Newtab Pro', version: '1.17.17', enabled: true }],
   });
   runBrowser.mockRejectedValueOnce(new Error('会话失效'));
   await expect(reloadExtension({ name: 'Newtab Pro' })).rejects.toThrow('会话失效');

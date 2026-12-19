@@ -1,7 +1,6 @@
 import type { BrowserExtension } from '../types.js';
 
-export function parseExtensions(output: string): BrowserExtension[] {
-  const { extensions } = JSON.parse(output);
+export function parseExtensions(extensions: BrowserExtension[] | undefined): BrowserExtension[] {
   if (!Array.isArray(extensions)) throw new Error('扩展列表格式无效');
   return extensions.map(({ id, name, version, enabled }) => ({ id, name, version, enabled }));
 }

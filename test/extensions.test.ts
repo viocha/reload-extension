@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { findExtension, parseExtensions } from '../src/lib/extensions.js';
 
-const output = JSON.stringify({ extensions: [
+const output = [
   { id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', name: 'Sample Extension', version: '1.9.2', enabled: true },
   { id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', name: 'Example Extension', version: '1.0.0', enabled: true },
-] });
+];
 
 describe('extensions', () => {
   test('解析结构化扩展列表', () => {

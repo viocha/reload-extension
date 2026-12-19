@@ -62,11 +62,15 @@ export class BrowserCDP implements CDPSession {
   }
 
   static async connect(browser: string, localAppData = process.env.LOCALAPPDATA): Promise<BrowserCDP> {
-    const socket = new WebSocket(await readBrowserEndpoint(browser, localAppData), { handshakeTimeout: 10000 });
+    const socket = new WebSocket(await readBrowserEndpoint(browser, localAppData));
     const connection = new BrowserCDP(socket);
     try {
       await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          failed(new Error('浏览器连接超时，请确认已在浏览器中允许远程调试。'));
+        }, 10000);
         const cleanup = () => {
+          clearTimeout(timer);
           socket.off('open', opened);
           socket.off('error', failed);
           socket.off('close', closed);

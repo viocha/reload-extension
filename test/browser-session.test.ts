@@ -1,35 +1,84 @@
 import { expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { createCommandSession } from '../src/lib/browser-session';
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
 
-function createFixture() {
-  return createCommandSession(spawn(process.execPath, ['-e', `
-    const readline = require('node:readline');
-    readline.createInterface({ input: process.stdin }).on('line', line => {
-      const args = JSON.parse(line);
-      if (args[0] === 'crash') { console.error('测试进程异常退出'); process.exit(2); }
-      const result = args[0] === 'fail' ? { error: '命令失败' } : { stdout: args.join(' ') + ' 中文', stderr: '' };
-      const response = 'RELOAD_EXTENSION_RESULT=' + JSON.stringify(result) + '\\n';
-      process.stdout.write('普通日志\\n' + response.slice(0, 12));
-      process.stdout.write(response.slice(12), () => { if (args[0] === 'stop') process.exit(0); });
+test.skipIf(process.platform !== 'win32')('浏览器会话 复用原生 CDP，清理隐藏管理页，结束时仅断开连接', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'reload-session-'));
+  const calls: string[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    fetch(request, server) {
+      if (new URL(request.url).pathname === '/devtools/browser/test' && server.upgrade(request)) return;
+      return new Response('Not found', { status: 404 });
+    },
+    websocket: {
+      open() { calls.push('connect'); },
+      message(ws, data) {
+        const { id, method, params } = JSON.parse(String(data));
+        calls.push(method);
+        let result: object = {};
+        if (method === 'Extensions.getExtensions') result = { extensions: [{ id: 'id', path: 'D:/扩展' }] };
+        if (method === 'Target.getTargets') result = { targetInfos: [] };
+        if (method === 'Target.createTarget') result = { targetId: 'manager' };
+        if (method === 'Target.attachToTarget') result = { sessionId: 'session' };
+        if (method === 'Target.sendMessageToTarget') {
+          const command = JSON.parse(params.message);
+          let value: object = {};
+          const emit = (message: object) => ws.send(JSON.stringify({
+            method: 'Target.receivedMessageFromTarget',
+            params: { sessionId: 'session', message: JSON.stringify(message) },
+          }));
+          if (command.method === 'Page.navigate') {
+            value = { loaderId: 'loader' };
+            emit({ method: 'Page.lifecycleEvent', params: { name: 'load', loaderId: 'loader' } });
+          }
+          if (command.method === 'Runtime.evaluate') value = { result: { value:
+            command.params.expression.includes('async function reloadManagedExtension(') ? true : { views: [] }
+          } };
+          emit({ id: command.id, result: value });
+        }
+        ws.send(JSON.stringify({ id, result }));
+      },
+      close() { calls.push('disconnect'); },
+    },
+  });
+  try {
+    await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+    const profile = path.join(root, 'Microsoft/Edge/User Data');
+    await mkdir(profile, { recursive: true });
+    await writeFile(path.join(profile, 'DevToolsActivePort'), `${server.port}\n/devtools/browser/test\n`);
+    await mkdir(path.join(root, 'node_modules'));
+    await symlink(path.resolve('node_modules/ws'), path.join(root, 'node_modules/ws'), 'junction');
+    const built = await Bun.build({ entrypoints: [path.resolve('src/lib/browser.ts')], target: 'node', outdir: path.join(root, 'dist'), external: ['ws'] });
+    expect(built.success).toBe(true);
+    // 用 Node.js 执行打包后的会话，验证真实 WebSocket 通信和连接释放。
+    const child = spawn('node.exe', ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import { withBrowserSession } from './dist/browser.js';
+      await assert.rejects(withBrowserSession('edge', async run => {
+        assert.equal((await run(['list_extensions'])).extensions.length, 1);
+        assert.equal((await run(['reload_extension', 'id'])).reloaded, true);
+        await run(['reload_extension', 'missing']);
+      }), /not found/);
+    `], { cwd: root, env: { ...process.env, LOCALAPPDATA: root }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let errors = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { errors += chunk; });
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', code => code === 0 ? resolve() : reject(new Error(errors || `测试进程退出码 ${code}`)));
     });
-  `], { stdio: ['pipe', 'pipe', 'pipe'] }));
-}
-
-test('单个进程处理多条命令、中文和分段响应，关闭后等待退出', async () => {
-  const session = createFixture();
-  expect((await session.run(['list_extensions'])).stdout).toBe('list_extensions 中文');
-  expect((await session.run(['reload_extension', 'id'])).stdout).toBe('reload_extension id 中文');
-  await session.close();
-});
-test('命令错误保留清理通道', async () => {
-  const session = createFixture();
-  await expect(session.run(['fail'])).rejects.toThrow('命令失败');
-  await session.close();
-});
-
-test('进程异常退出时请求和清理均明确失败', async () => {
-  const session = createFixture();
-  await expect(session.run(['crash'])).rejects.toThrow('退出码 2');
-  await expect(session.close()).rejects.toThrow('退出码 2');
-});
+    expect(calls).toEqual([
+      'connect', 'Extensions.getExtensions',
+      'Extensions.getExtensions', 'Target.createTarget', 'Target.attachToTarget',
+      'Target.sendMessageToTarget', 'Target.sendMessageToTarget', 'Target.sendMessageToTarget', 'Target.sendMessageToTarget',
+      'Target.getTargets', 'Target.sendMessageToTarget',
+      'Target.closeTarget',
+      'Extensions.getExtensions', 'disconnect',
+    ]);
+  } finally {
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);
